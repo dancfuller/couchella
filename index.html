@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Couchella 2026</title>
+<title>Couchella</title>
 <style>
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; background: #0d0d0d; font-family: Arial, Helvetica, sans-serif; }
@@ -139,7 +139,7 @@ function setFestival(f, fromClick) {
   } else {
     weekendsRow.style.display = '';
     h1.innerHTML = '<img src="couchella-logo.svg" alt="Couchella" class="logo-img"> 2026 &mdash; Livestream';
-    document.title = 'Couchella 2026';
+    document.title = 'Couchella';
     var saved = freshPick('weekend');
     setWeekend(saved === '2' ? 2 : saved === '1' ? 1 : defaultWeekend());
   }

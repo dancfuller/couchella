@@ -1,7 +1,8 @@
-# Couchella 2026
+# Couchella
 
-Static, no-build web app showing **livestream schedules** for Coachella 2026 (two
-weekends) and Stagecoach 2026. Per-stage set times across multiple timezones, a
+Static, no-build web app showing **livestream schedules** for Coachella (two
+weekends) and Stagecoach. Currently carries the 2026 schedules; 2027 artist data
+is being gathered ahead of set times (see "Artist data"). Per-stage set times across multiple timezones, a
 live "now playing" indicator, and links to each stage's livestream. Pure vanilla
 HTML/CSS/JS — no framework, no bundler, no dependencies, no package.json.
 
@@ -11,11 +12,11 @@ HTML/CSS/JS — no framework, no bundler, no dependencies, no package.json.
   folder (`python -m http.server`) and visit `index.html`. There is no build step.
   Opening from `file://` must keep working — load data with `<script src>`,
   never `fetch()`.
-- **Deploy:** push to `main`. The repo (`github.com/dancfuller/couchella2026`) is
-  served by GitHub Pages at `https://dancfuller.github.io/couchella2026/`; the live
+- **Deploy:** push to `main`. The repo (`github.com/dancfuller/couchella`) is
+  served by GitHub Pages at `https://dancfuller.github.io/couchella/`; the live
   site is whatever is on `main`. No CI, no artifacts — the committed files *are*
   the site. Confirm a deploy with
-  `gh api repos/dancfuller/couchella2026/pages/builds/latest` (status `built`,
+  `gh api repos/dancfuller/couchella/pages/builds/latest` (status `built`,
   commit = your SHA).
 
 ## File layout
@@ -36,6 +37,15 @@ stagecoach-sunday.html
 data/<festival>-<day>.js   Schedule data, one file per festival day (both
                            Coachella weekends in one file). Generated format —
                            edit with tools/import.html. See "Schedule data".
+
+data/artists/<fest>-<year>.js
+                           Per-year artist list (day, tier, genres, Spotify /
+                           Apple Music ids). Not loaded by any page yet. See
+                           "Artist data".
+
+tools/import-lineup.js     Builds data/artists/*.js from a saved LineupScout page.
+tools/verify-artists.js    Checks Spotify ids resolve to the right name (slow,
+                           resumable).
 
 tools/import.html          Open from disk: paste a schedule, see errors + a diff
                            vs committed data, copy/download the new data file.
@@ -85,6 +95,25 @@ others in the same commit.
   failed to load" message instead of rendering.
 - `index.html` still hard-codes the date labels on its buttons (`WEEKS`,
   `STAGECOACH`) — update them if show dates change.
+
+## Artist data
+
+- Groundwork for the companion features in `TODO.md` (#1–#4): the lineup is
+  announced months before set times, and per-artist lookups get throttled, so
+  artist data is collected early and committed.
+- `data/artists/<festival>-<year>.js` assigns `window.ARTISTS[key] =
+  {festival, year, startDate, endDate, source, importedAt, artists: [...]}`.
+  Each artist: `name`, `day` (`friday`…/`tba`), `tier`
+  (`headliner`/`main`/`tent`/`bill`, from poster billing), `genres`, `spotify`
+  (22-char artist id; `""` = none, use a search link), `apple` (numeric id or
+  `""`), `image`, optional `b2b` (member names for "A x B" sets), `verified`
+  (date the Spotify id was confirmed), `mismatch` (name Spotify returned when it
+  differed), `spotifyManual` (hand-fixed id that re-imports keep).
+- YouTube and lyrics searches need no stored data — build them from `name`.
+- **Refresh:** save the LineupScout festival page from a browser ("Save page
+  as… HTML"), then `node tools/import-lineup.js <page.html> coachella 2027`,
+  then `node tools/verify-artists.js coachella-2027`. Don't copy LineupScout's
+  written blurbs into the repo; the importer deliberately skips them.
 
 ## How a day page works (the inline `<script>`)
 
