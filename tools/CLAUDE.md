@@ -44,6 +44,21 @@ with plain `node`. Nothing here is loaded by the public site.
 - **`check-schedules.js`** — runs each data file in a `vm` sandbox with a fake
   `window`, validates, exits 1 on any error.
 
+- **`import-lineup.js`** — parses a saved LineupScout page into
+  `data/artists/<festival>-<year>.js`. Names, genres, Spotify/Apple links and
+  images come from the page's JSON-LD `performer` array. Day and tier come from
+  the visible text: the page lists the lineup twice (a compact list, then
+  detail cards), and only the cards carry the tier, so parsing starts at the
+  *second* occurrence of the first day heading. The cards have avatar-initial
+  lines ("SG", "AL"…) that aren't acts; only names from the JSON-LD are matched,
+  so those are ignored. Re-runs keep `verified` and `spotifyManual` overrides.
+- **`verify-artists.js`** — Spotify oEmbed (`open.spotify.com/oembed`, no key)
+  per artist id; marks `verified` on a name match (accent/punctuation-
+  insensitive), records `mismatch` otherwise. 1.5 s between calls, backs off on
+  429, saves every 10, skips already-verified acts. A name match only proves the
+  id is *a* same-named artist: generic names (Eli, ear, After, Jazzy) still
+  deserve a human look.
+
 ## Gotchas
 
 - A data file that throws while loading leaves `window.SCHEDULES[key]` undefined;

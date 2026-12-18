@@ -108,7 +108,9 @@ others in the same commit.
   (22-char artist id; `""` = none, use a search link), `apple` (numeric id or
   `""`), `image`, optional `b2b` (member names for "A x B" sets), `verified`
   (date the Spotify id was confirmed), `mismatch` (name Spotify returned when it
-  differed), `spotifyManual` (hand-fixed id that re-imports keep).
+  differed), `spotifyManual` (hand-fixed or hand-accepted id that re-imports
+  keep), `spotifyName` (the profile's name on Spotify when it legitimately
+  differs, e.g. BOLO → "BOLO THE DJ").
 - YouTube and lyrics searches need no stored data — build them from `name`.
 - **Refresh:** save the LineupScout festival page from a browser ("Save page
   as… HTML"), then `node tools/import-lineup.js <page.html> coachella 2027`,
