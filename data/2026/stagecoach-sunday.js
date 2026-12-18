@@ -1,7 +1,7 @@
 // Stagecoach 2026 — Sunday livestream schedule.
 // Edit with tools/import.html, then check with `node tools/check-schedules.js`.
 // Times are Eastern (ET) wall-clock; 12:00–6:59 AM acts belong to the previous evening.
-(window.SCHEDULES = window.SCHEDULES || {})["stagecoach-sunday"] = {
+(window.SCHEDULES = window.SCHEDULES || {})["2026/stagecoach-sunday"] = {
   "weekends": {
     "1": {
       "showDate": "2026-04-26",

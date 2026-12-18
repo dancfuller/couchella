@@ -8,6 +8,15 @@ with plain `node`. Nothing here is loaded by the public site.
 
 - **`schedule-lib.js`** — the only place schedule rules live on the tooling side.
   UMD-ish: `module.exports` under Node, `window.ScheduleLib` in the browser.
+  Needs `../calendar.js` (Node `require`s it; the browser must load it first);
+  exposed as `lib.Cal`.
+  - Keys are `"<year>/<festival>-<day>"` = the path under `data/`. `parseKey`,
+    `festivalOf`/`dayOf`/`yearOf`, `keysFor(year)`. There is no fixed key list
+    any more: years come from `calendar.js`.
+  - `validateSchedule` checks every weekend's `showDate` against
+    `calendar.js` (error on mismatch or on a weekend the calendar lacks). A
+    *missing* weekend is only a warning: set times come out a weekend at a time
+    and the page shows the lineup placeholder meanwhile.
   - `parseTime` is lenient on input (`8:30pm`, `8 p.m.`); stored data must be the
     canonical `"8:30 PM"` form — `validateWeekend` rejects anything else, because
     the day pages' own regex/roll-over logic (`../app.js`) expects it.
@@ -31,7 +40,12 @@ with plain `node`. Nothing here is loaded by the public site.
     six files in the same commit.
   - `toText(stages)` is the inverse of the text format ("Put current schedule in
     the paste box").
-- **`import.html`** — loads the lib + all six `../data/*.js` via `<script src>`.
+- **`import.html`** — loads `../calendar.js` + the lib, then appends a
+  `<script>` per key for every calendar year and runs `init()` once all have
+  loaded or failed. Status per key: `ok`, `new` (no file: set times not
+  published yet; importing creates it, show date pre-filled from the calendar)
+  or `broken` (loaded but defined nothing: blocks import). Download names the
+  file `<festival>-<day>.js`; save it under `data/<year>/`.
   Only rewrites the selected weekend; the other weekend is copied from the
   committed data. Removals (acts or whole stages) are surfaced as warnings, since
   silently losing data is the failure this tool exists to prevent. It never
@@ -39,10 +53,13 @@ with plain `node`. Nothing here is loaded by the public site.
   - The paste is **kept** when you switch schedule/weekend (so "paste first, then
     pick the target" works), but `pastedFor` remembers what it was entered for and
     a warning names the new target until you edit the paste or reload current data.
-  - "weekend N missing" for a weekend *other* than the target is downgraded to a
-    warning so you can rebuild a file one weekend at a time.
-- **`check-schedules.js`** — runs each data file in a `vm` sandbox with a fake
-  `window`, validates, exits 1 on any error.
+  - "weekend N missing" is always a warning, so you can build a file one
+    weekend at a time.
+- **`check-schedules.js`** — for every calendar year (plus any stray
+  `data/<year>/` folder, which is an error), runs each existing data file in a
+  `vm` sandbox with a fake `window`, validates, exits 1 on any error. Missing
+  files are listed as "no set times yet". Also errors on schedule files left in
+  `data/` itself, and warns from November when `calendar.js` lacks next year.
 
 - **`import-lineup.js`** — parses a saved LineupScout page into
   `data/artists/<festival>-<year>.js`. Names, genres, Spotify/Apple links and

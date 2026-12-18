@@ -141,15 +141,24 @@ SCHEDULE:
   </div>
 </div>
 
+<script src="../calendar.js"></script>
 <script src="schedule-lib.js"></script>
-<script src="../data/coachella-friday.js"></script>
-<script src="../data/coachella-saturday.js"></script>
-<script src="../data/coachella-sunday.js"></script>
-<script src="../data/stagecoach-friday.js"></script>
-<script src="../data/stagecoach-saturday.js"></script>
-<script src="../data/stagecoach-sunday.js"></script>
 <script>
+// Load every year's data/<year>/<festival>-<day>.js (years from calendar.js). A
+// missing file is normal (set times not published yet: importing creates it).
 (function () {
+  var L = window.ScheduleLib, keys = [];
+  L.Cal.years().forEach(function (y) { keys = keys.concat(L.keysFor(y)); });
+  var status = {}, left = keys.length;
+  keys.forEach(function (k) {
+    var s = document.createElement('script');
+    s.src = '../data/' + k + '.js';
+    s.onload = function () { status[k] = (window.SCHEDULES || {})[k] ? 'ok' : 'broken'; if (!--left) init(keys, status); };
+    s.onerror = function () { status[k] = 'new'; if (!--left) init(keys, status); };
+    document.body.appendChild(s);
+  });
+})();
+function init(KEYS, STATUS) {
   var L = window.ScheduleLib, S = window.SCHEDULES || {};
   var $ = function (id) { return document.getElementById(id); };
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
@@ -157,26 +166,29 @@ SCHEDULE:
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
 
   // Committed-data health check
-  $('all-status').innerHTML = L.KEYS.map(function (k) {
+  $('all-status').innerHTML = KEYS.map(function (k) {
+    if (STATUS[k] === 'new') return L.Cal.weekendCount(L.festivalOf(k), L.yearOf(k)) ? li('note', k + ': no set times yet (lineup placeholder)') : '';
     var issues = L.validateSchedule(k, S[k]);
     if (!issues.length) return li('ok', k + ': no problems');
     return issues.map(function (i) { return li(i.level, i.where + ': ' + i.msg); }).join('');
   }).join('');
 
-  $('key').innerHTML = L.KEYS.map(function (k) { return '<option value="' + k + '">' + k + '</option>'; }).join('');
+  $('key').innerHTML = KEYS.filter(function (k) { return L.Cal.weekendCount(L.festivalOf(k), L.yearOf(k)); }).map(function (k) {
+    return '<option value="' + k + '">' + k + (STATUS[k] === 'new' ? ' (new file)' : STATUS[k] === 'broken' ? ' (BROKEN)' : '') + '</option>';
+  }).join('');
 
   var generated = '';
   var pastedFor = null;  // target the paste was last edited for; a later switch gets called out
   function targetId(t) { return t.key + (t.coachella ? ' weekend ' + t.wk : ''); }
   function target() {
     var key = $('key').value, coachella = L.festivalOf(key) === 'coachella';
-    return { key: key, wk: coachella ? $('wk').value : '1', coachella: coachella, current: S[key] };
+    return { key: key, wk: coachella ? $('wk').value : '1', coachella: coachella, current: S[key], broken: STATUS[key] === 'broken' };
   }
   function syncTarget() {
     var t = target();
     $('wk-wrap').style.display = t.coachella ? '' : 'none';
     var cw = t.current && t.current.weekends[t.wk];
-    $('showdate').value = cw ? cw.showDate : '';
+    $('showdate').value = cw ? cw.showDate : (L.Cal.showDate(L.festivalOf(t.key), L.yearOf(t.key), +t.wk, L.dayOf(t.key)) || '');
     render();
   }
 
@@ -189,7 +201,8 @@ SCHEDULE:
     $('output').value = '';
     $('diff').innerHTML = ''; $('diff-summary').textContent = '';
 
-    if (!t.current) issues.push(li('error', 'data/' + t.key + '.js did not load — fix it first (node tools/check-schedules.js).'));
+    if (t.broken) issues.push(li('error', 'data/' + t.key + '.js did not load — fix it first (node tools/check-schedules.js).'));
+    else if (!t.current) issues.push(li('note', 'data/' + t.key + '.js does not exist yet — this import creates it.'));
     if (!text.trim()) {
       $('issues').innerHTML = issues.join('') || li('note', 'Paste a schedule to begin.');
       $('out-hint').textContent = '';
@@ -214,7 +227,7 @@ SCHEDULE:
         return m && m[1] !== t.wk ? { level: 'warn', where: i.where, msg: i.msg + ' — import it separately' } : i;
       });
     v.forEach(function (i) { issues.push(li(i.level, i.where + ': ' + i.msg)); });
-    var nErr = parsed.errors.length + v.filter(function (i) { return i.level === 'error'; }).length + (t.current ? 0 : 1);
+    var nErr = parsed.errors.length + v.filter(function (i) { return i.level === 'error'; }).length + (t.broken ? 1 : 0);
     // Diff. Removals are also surfaced as warnings: silently losing data is the main risk.
     var rows = L.diffStages(currentWk ? currentWk.stages : [], merged.stages);
     rows.forEach(function (r) {
@@ -254,7 +267,9 @@ SCHEDULE:
     generated = L.serialize(t.key, next);
     $('output').value = generated;
     $('copy-out').disabled = $('download-out').disabled = false;
-    $('out-hint').textContent = 'Save as data/' + t.key + '.js (replacing it). The other weekend is carried over unchanged.';
+    $('out-hint').textContent = t.current
+      ? 'Save as data/' + t.key + '.js (replacing it). The other weekend is carried over unchanged.'
+      : 'Save as data/' + t.key + '.js (new file; create the data/' + L.yearOf(t.key) + '/ folder if needed).';
   }
 
   function copyText(text, btn) {
@@ -282,12 +297,12 @@ SCHEDULE:
   $('download-out').addEventListener('click', function () {
     var a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([generated], { type: 'text/javascript' }));
-    a.download = target().key + '.js';
+    a.download = target().key.split('/')[1] + '.js';
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   });
   syncTarget();
-})();
+}
 </script>
 </body>
 </html>

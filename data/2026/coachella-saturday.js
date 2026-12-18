@@ -1,7 +1,7 @@
 // Coachella 2026 — Saturday livestream schedule.
 // Edit with tools/import.html, then check with `node tools/check-schedules.js`.
 // Times are Eastern (ET) wall-clock; 12:00–6:59 AM acts belong to the previous evening.
-(window.SCHEDULES = window.SCHEDULES || {})["coachella-saturday"] = {
+(window.SCHEDULES = window.SCHEDULES || {})["2026/coachella-saturday"] = {
   "weekends": {
     "1": {
       "showDate": "2026-04-11",

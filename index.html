@@ -47,6 +47,11 @@ h1 { font-size: 32px; font-weight: 500; color: #f0ece4; margin-bottom: 8px; disp
 .fri { color: #5fad8c; border-color: #5fad8c; background: rgba(95,173,140,.08); }
 .sat { color: #5591cc; border-color: #5591cc; background: rgba(85,145,204,.08); }
 .sun { color: #a07cd0; border-color: #a07cd0; background: rgba(160,124,208,.08); }
+/* Year switcher: past (and next) years from calendar.js */
+.years { display: flex; gap: 6px; justify-content: center; margin-top: 40px; }
+.ybtn { font-size: 13px; color: #555; text-decoration: none; padding: 4px 12px; border-radius: 14px; border: 1px solid transparent; }
+a.ybtn:hover { color: #999; border-color: #333; }
+.ybtn.active { color: #aaa; border-color: #333; }
 
 @media (max-width: 600px) {
   h1 { font-size: 22px; }
@@ -64,35 +69,38 @@ h1 { font-size: 32px; font-weight: 500; color: #f0ece4; margin-bottom: 8px; disp
 <body>
 <div class="main">
   <div class="wrap">
-    <h1 id="festival-h1"><img src="couchella-logo.svg" alt="Couchella" class="logo-img"> 2026 &mdash; Livestream</h1>
-    <div class="sub" id="sub">April 10&ndash;12, 2026</div>
+    <h1 id="festival-h1"><img src="couchella-logo.svg" alt="Couchella" class="logo-img"> Livestream</h1>
+    <div class="sub" id="sub"></div>
     <div class="festivals">
       <button class="fbtn active" id="coa-fbtn" onclick="setFestival('coachella', true)"><img src="couchella-logo.svg" alt="Couchella" class="logo-img"></button>
       <button class="fbtn" id="sta-fbtn" onclick="setFestival('stagecoach', true)"><img src="stagecouch-logo.svg" alt="Stagecoach" class="logo-img"></button>
     </div>
     <div class="weekends" id="weekends-row">
-      <button class="wbtn active" id="w1btn" onclick="setWeekend(1, true)">Weekend 1<span class="wd">Apr 10&ndash;12</span></button>
-      <button class="wbtn" id="w2btn" onclick="setWeekend(2, true)">Weekend 2<span class="wd">Apr 17&ndash;19</span></button>
+      <button class="wbtn active" id="w1btn" onclick="setWeekend(1, true)">Weekend 1<span class="wd"></span></button>
+      <button class="wbtn" id="w2btn" onclick="setWeekend(2, true)">Weekend 2<span class="wd"></span></button>
     </div>
     <div class="days">
-      <a class="btn fri" id="fri-btn" href="friday.html?w=1">Friday<span class="d">April 10</span></a>
-      <a class="btn sat" id="sat-btn" href="saturday.html?w=1">Saturday<span class="d">April 11</span></a>
-      <a class="btn sun" id="sun-btn" href="sunday.html?w=1">Sunday<span class="d">April 12</span></a>
+      <a class="btn fri" id="fri-btn" href="friday.html">Friday<span class="d"></span></a>
+      <a class="btn sat" id="sat-btn" href="saturday.html">Saturday<span class="d"></span></a>
+      <a class="btn sun" id="sun-btn" href="sunday.html">Sunday<span class="d"></span></a>
     </div>
+    <div class="years" id="years"></div>
   </div>
 </div>
+<script src="calendar.js"></script>
 <script>
-var WEEKS = {
-  1: { fri:['friday.html?w=1','April 10'], sat:['saturday.html?w=1','April 11'], sun:['sunday.html?w=1','April 12'], sub:'April 10\u201312, 2026' },
-  2: { fri:['friday.html?w=2','April 17'], sat:['saturday.html?w=2','April 18'], sun:['sunday.html?w=2','April 19'], sub:'April 17\u201319, 2026' }
-};
-// Date-based defaults. WEEKEND_CUTOVER is mirrored in friday/saturday/sunday.html.
-var WEEKEND_CUTOVER = 20260414, STAGECOACH_CUTOVER = 20260420;
+var Cal = window.CouchellaCal;
+var NAMES = { coachella: 'Couchella', stagecoach: 'Stagecoach' };
+var LOGOS = { coachella: 'couchella-logo.svg', stagecoach: 'stagecouch-logo.svg' };
+var PAGES = { coachella: '', stagecoach: 'stagecoach-' };  // day page = <prefix><day>.html
+// Year: explicit ?y= (the year switcher and day pages' back link set it), else the
+// calendar default (next year from November). Not remembered: a past year must
+// not stick. Links carry ?y= only for a non-default year, so bookmarks roll over.
+var urlY = +new URLSearchParams(location.search).get('y');
+var Y = Cal.hasYear(urlY) ? urlY : Cal.defaultYear();
+var IS_DEFAULT_YEAR = Y === Cal.defaultYear();
 var PICK_TTL = 12 * 60 * 60 * 1000;  // explicit picks expire so they can't pin a later visit
-function todayNum() { var n = new Date(); return n.getFullYear()*10000 + (n.getMonth()+1)*100 + n.getDate(); }
-function defaultWeekend() { return todayNum() >= WEEKEND_CUTOVER ? 2 : 1; }
-function defaultFestival() { return todayNum() >= STAGECOACH_CUTOVER ? 'stagecoach' : 'coachella'; }
-// Only explicit clicks are saved, each with its own timestamp.
+// Only explicit clicks in the default year are saved, each with its own timestamp.
 function savePick(key, val) {
   try { localStorage.setItem(key, val); localStorage.setItem(key + 'At', String(Date.now())); } catch (e) {}
 }
@@ -102,50 +110,64 @@ function freshPick(key) {
     return at && Date.now() - at <= PICK_TTL ? localStorage.getItem(key) : null;
   } catch (e) { return null; }
 }
-var STAGECOACH = {
-  fri:['stagecoach-friday.html','April 24'],
-  sat:['stagecoach-saturday.html','April 25'],
-  sun:['stagecoach-sunday.html','April 26'],
-  sub:'April 24\u201326, 2026'
-};
+// Date-based defaults come from calendar.js; a past year starts at its first weekend.
+function defaultWeekend() { return IS_DEFAULT_YEAR ? Cal.defaultWeekend('coachella', Y) : 1; }
+function defaultFestival() { return IS_DEFAULT_YEAR ? Cal.defaultFestival(Y) : (Cal.weekendCount('coachella', Y) ? 'coachella' : 'stagecoach'); }
+function shortDate(d) { return new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric' }).format(new Date(d + 'T12:00:00Z')); }
+function shortRange(f, w) {
+  var fri = Cal.showDate(f, Y, w, 'friday'), sun = Cal.showDate(f, Y, w, 'sunday');
+  return shortDate(fri).replace('April', 'Apr') + '\u2013' + +sun.slice(8);
+}
+function setDays(f, w) {
+  [['fri-btn', 'friday'], ['sat-btn', 'saturday'], ['sun-btn', 'sunday']].forEach(function(p) {
+    var el = document.getElementById(p[0]), q = [];
+    if (!IS_DEFAULT_YEAR) q.push('y=' + Y);
+    if (f === 'coachella') q.push('w=' + w);
+    el.href = PAGES[f] + p[1] + '.html' + (q.length ? '?' + q.join('&') : '');
+    el.querySelector('.d').textContent = shortDate(Cal.showDate(f, Y, w, p[1]));
+  });
+  document.getElementById('sub').textContent = Cal.rangeLabel(f, Y, w);
+}
 function setWeekend(n, fromClick) {
-  if (fromClick) { savePick('weekend', n); savePick('festival', 'coachella'); }
-  var w = WEEKS[n];
+  if (fromClick && IS_DEFAULT_YEAR) { savePick('weekend', n); savePick('festival', 'coachella'); }
   document.getElementById('w1btn').classList.toggle('active', n === 1);
   document.getElementById('w2btn').classList.toggle('active', n === 2);
-  [['fri-btn', w.fri], ['sat-btn', w.sat], ['sun-btn', w.sun]].forEach(function(p) {
-    var el = document.getElementById(p[0]);
-    el.href = p[1][0];
-    el.querySelector('.d').textContent = p[1][1];
-  });
-  document.getElementById('sub').innerHTML = w.sub;
+  setDays('coachella', n);
 }
 function setFestival(f, fromClick) {
-  if (fromClick) savePick('festival', f);
+  if (!Cal.weekendCount(f, Y)) f = f === 'coachella' ? 'stagecoach' : 'coachella';
+  if (fromClick && IS_DEFAULT_YEAR) savePick('festival', f);
   document.getElementById('coa-fbtn').classList.toggle('active', f === 'coachella');
   document.getElementById('sta-fbtn').classList.toggle('active', f === 'stagecoach');
-  var weekendsRow = document.getElementById('weekends-row');
-  var h1 = document.getElementById('festival-h1');
+  document.getElementById('festival-h1').innerHTML = '<img src="' + LOGOS[f] + '" alt="' + NAMES[f] + '" class="logo-img"> ' + Y + ' &mdash; Livestream';
+  document.title = NAMES[f] + ' ' + Y;
   if (f === 'stagecoach') {
-    weekendsRow.style.display = 'none';
-    h1.innerHTML = '<img src="stagecouch-logo.svg" alt="Stagecoach" class="logo-img"> 2026 &mdash; Livestream';
-    document.title = 'Stagecoach 2026';
-    document.getElementById('sub').innerHTML = STAGECOACH.sub;
-    [['fri-btn', STAGECOACH.fri], ['sat-btn', STAGECOACH.sat], ['sun-btn', STAGECOACH.sun]].forEach(function(p) {
-      var el = document.getElementById(p[0]);
-      el.href = p[1][0];
-      el.querySelector('.d').textContent = p[1][1];
-    });
+    document.getElementById('weekends-row').style.display = 'none';
+    setDays('stagecoach', 1);
   } else {
-    weekendsRow.style.display = '';
-    h1.innerHTML = '<img src="couchella-logo.svg" alt="Couchella" class="logo-img"> 2026 &mdash; Livestream';
-    document.title = 'Couchella';
-    var saved = freshPick('weekend');
+    document.getElementById('weekends-row').style.display = '';
+    var saved = IS_DEFAULT_YEAR ? freshPick('weekend') : null;
     setWeekend(saved === '2' ? 2 : saved === '1' ? 1 : defaultWeekend());
   }
 }
 (function() {
-  var fest = freshPick('festival');
+  // Festivals without dates this year are hidden; weekend buttons get this year's dates.
+  ['coachella', 'stagecoach'].forEach(function(f) {
+    document.getElementById(f === 'coachella' ? 'coa-fbtn' : 'sta-fbtn').style.display = Cal.weekendCount(f, Y) ? '' : 'none';
+  });
+  if (Cal.weekendCount('coachella', Y) >= 2) {
+    document.getElementById('w1btn').querySelector('.wd').textContent = shortRange('coachella', 1);
+    document.getElementById('w2btn').querySelector('.wd').textContent = shortRange('coachella', 2);
+  }
+  // Year switcher (the "historical calendar"): every year calendar.js knows.
+  var ys = Cal.years();
+  if (ys.length > 1) {
+    document.getElementById('years').innerHTML = ys.map(function(y) {
+      var href = y === Cal.defaultYear() ? 'index.html' : 'index.html?y=' + y;
+      return y === Y ? '<span class="ybtn active">' + y + '</span>' : '<a class="ybtn" href="' + href + '">' + y + '</a>';
+    }).join('');
+  }
+  var fest = IS_DEFAULT_YEAR ? freshPick('festival') : null;
   setFestival(fest === 'stagecoach' || fest === 'coachella' ? fest : defaultFestival());
 })();
 </script>

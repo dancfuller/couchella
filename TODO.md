@@ -16,8 +16,9 @@ months before set-times are published.
 
 **Started (2026-12-18):** Coachella 2027 is in `data/artists/coachella-2027.js`
 (157 acts, day + tier + Spotify/Apple ids), built by `tools/import-lineup.js`.
-Still to do: Stagecoach 2027 once announced, and a "lineup only, no set times
-yet" view.
+The day pages show it as a "lineup only, no set times yet" placeholder
+(2026-12-18). Still to do: Stagecoach 2027 (announced; save its LineupScout
+page and run the importer, then the Stagecoach 2027 pages show it too).
 
 ### 2. Background enrichment per artist
 
@@ -60,9 +61,9 @@ unchanged. Possible follow-ups:
 Repo is now `dancfuller/couchella`; site moved to `dancfuller.github.io/couchella/`.
 The old `/couchella2026/` Pages URL is not redirected by GitHub.
 
-### 6. Multi-year support
+### 6. Multi-year support — done 2026-12-18
 
-When 2027 and later schedules are available, the app should accommodate them
-without a per-year fork. Candidate approach: year-aware routing
-(e.g. `/2026/friday`, `/2027/friday`) with schedule data in JSON files keyed
-by year + day.
+`calendar.js` holds each year's dates; schedules live in `data/<year>/`; pages
+take `?y=` (default: next year from November) and the day picker has a year
+switcher. See CLAUDE.md "Years". Each new year needs only its dates in
+`calendar.js`, its lineup in `data/artists/`, and set times via the importer.

@@ -1,19 +1,61 @@
 // Shared logic for all six day pages (Coachella + Stagecoach, Fri–Sun).
-// Each page sets <body data-schedule="<festival>-<day>">, loads its
-// data/<festival>-<day>.js, then this file. Everything festival-specific is in
-// FESTIVALS below; the page itself carries only its title, header and data.
+// Each page sets <body data-schedule="<festival>-<day>"> and loads calendar.js
+// then this file. This file picks the year (?y=, else calendar.js's default:
+// next year from November), loads data/<year>/<festival>-<day>.js and
+// data/artists/<festival>-<year>.js, then renders one of:
+//   - the schedule (set times known for this weekend),
+//   - the lineup placeholder (no set times yet, artist list known),
+//   - a "set times aren't out yet" message (neither known).
+// Everything festival-specific is in FESTIVALS below.
 (function(){
-  var SCHEDULE_KEY=document.body.getAttribute('data-schedule')||'';
+  var Cal=window.CouchellaCal;
+  var DAY_KEY=document.body.getAttribute('data-schedule')||'';   // "<festival>-<day>"
+  var FEST_ID=DAY_KEY.split('-')[0],DAY=DAY_KEY.split('-')[1];
   var FESTIVALS={
-    // weekends: two weekends (?w= / date cutover) + "Weekend N" label.
+    // name: display name. weekends: two weekends (?w= / date cutover) + "Weekend N" label.
     // rowSplit: stages in the first grid row; the rest + clock form row 2.
     //   null = a single row of all stages + clock.
     // abbrev: short names for the mobile stage tabs.
-    coachella:{weekends:true,rowSplit:4,abbrev:{'Main Stage':'Main','Outdoor Theatre':'Outdoor'}},
-    stagecoach:{weekends:false,rowSplit:null,abbrev:{}}
+    coachella:{name:'Couchella',weekends:true,rowSplit:4,abbrev:{'Main Stage':'Main','Outdoor Theatre':'Outdoor'}},
+    stagecoach:{name:'Stagecoach',weekends:false,rowSplit:null,abbrev:{}}
   };
-  var FEST=FESTIVALS[SCHEDULE_KEY.split('-')[0]]||FESTIVALS.coachella;
+  var FEST=FESTIVALS[FEST_ID]||FESTIVALS.coachella;
+  function cap(s){return s.charAt(0).toUpperCase()+s.slice(1);}
 
+  // Year: explicit ?y= (links to past years carry it), else the calendar default.
+  // Weekend: explicit ?w= (the day picker always sets it), else by today's date.
+  // Never a remembered choice: that silently pinned bookmarks to the wrong weekend.
+  var Q=new URLSearchParams(location.search);
+  var urlY=+Q.get('y'),urlW=+Q.get('w');
+  var Y=Cal.hasYear(urlY)?urlY:Cal.defaultYear();
+  var NW=Cal.weekendCount(FEST_ID,Y)||1;
+  var W=!FEST.weekends?1:(urlW>=1&&urlW<=NW)?urlW:Cal.defaultWeekend(FEST_ID,Y);
+  var SCHEDULE_KEY=Y+'/'+DAY_KEY;   // also its path: data/<key>.js
+
+  document.getElementById('year').textContent=Y;
+  document.title=FEST.name+' '+Y+' \u2014 '+cap(DAY);
+  var back=document.querySelector('.back');
+  if(back&&Y!==Cal.defaultYear())back.href='index.html?y='+Y;
+
+  // Schedule data lives in data/<year>/<festival>-<day>.js. Edit it with
+  // tools/import.html and check with `node tools/check-schedules.js`.
+  var SCHED_SRC='data/'+SCHEDULE_KEY+'.js',ARTIST_SRC='data/artists/'+FEST_ID+'-'+Y+'.js';
+  loadScripts([SCHED_SRC,ARTIST_SRC],main);
+  // A missing file fires onerror (expected: set times not out yet); a file that
+  // loads but defines nothing is broken and gets the red error message.
+  function loadScripts(srcs,done){
+    var left=srcs.length,status={};
+    srcs.forEach(function(src){
+      var s=document.createElement('script');
+      s.src=src;
+      s.onload=function(){status[src]='ok';if(!--left)done(status);};
+      s.onerror=function(){status[src]='missing';if(!--left)done(status);};
+      document.body.appendChild(s);
+    });
+  }
+
+  // main() body is deliberately not indented an extra level.
+  function main(status){
   var TZ_OPTS=[['America/New_York','Eastern'],['America/Chicago','Central'],['America/Denver','Mountain'],['America/Los_Angeles','Pacific'],['Europe/London','London'],['Europe/Paris','Paris'],['Asia/Kuala_Lumpur','Kuala Lumpur'],['Asia/Tokyo','Tokyo'],['Australia/Sydney','Sydney']];
   var SUPPORTED_TZ=TZ_OPTS.map(function(o){return o[0];});
   document.getElementById('tz-drop').innerHTML=TZ_OPTS.map(function(o){
@@ -37,34 +79,64 @@
   window.selectTZ=function(tz){saveTZ(tz);var d=document.getElementById('tz-drop');if(d)d.classList.remove('open');};
   document.addEventListener('click',function(){var d=document.getElementById('tz-drop');if(d)d.classList.remove('open');});
 
-  // Weekend: explicit ?w= (the day picker always sets it), else by today's date.
-  // Never a remembered choice: that silently pinned bookmarks to the wrong weekend.
-  // WEEKEND_CUTOVER is mirrored in index.html. Single-weekend festivals use W=1.
-  var WEEKEND_CUTOVER=20260414;
-  var urlW=+new URLSearchParams(location.search).get('w');
-  var W=!FEST.weekends?1:(urlW===1||urlW===2)?urlW:(function(){var n=new Date();return n.getFullYear()*10000+(n.getMonth()+1)*100+n.getDate()>=WEEKEND_CUTOVER?2:1;})();
+  function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+  function dateLabel(d){return new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'long',month:'long',day:'numeric',year:'numeric'}).format(new Date(d+'T12:00:00Z'));}
+  var wkLabel=document.getElementById('wk-label');
+  if(wkLabel)wkLabel.textContent=FEST.weekends?'Weekend '+W:'';
 
-  // Schedule data lives in data/<SCHEDULE_KEY>.js (loaded by the page). Edit it
-  // with tools/import.html and check with `node tools/check-schedules.js`.
   var DATA=(window.SCHEDULES||{})[SCHEDULE_KEY];
-  if(!DATA||!DATA.weekends||!DATA.weekends[W]){
+  if(status[SCHED_SRC]==='ok'&&(!DATA||!DATA.weekends)){
     // A broken data file must not blank the page silently.
-    var msg='Schedule data failed to load (data/'+SCHEDULE_KEY+'.js). Run: node tools/check-schedules.js';
+    var msg='Schedule data failed to load ('+SCHED_SRC+'). Run: node tools/check-schedules.js';
     ['gw','mob'].forEach(function(id){document.getElementById(id).innerHTML='<div style="color:#f87171;font-size:20px;padding:24px;">'+msg+'</div>';});
     return;
   }
+  if(!DATA||!DATA.weekends||!DATA.weekends[W]){renderPlaceholder();return;}
+
   var STAGES={},DATES={},SHOW_DATES={};
   Object.keys(DATA.weekends).forEach(function(k){
     STAGES[k]=DATA.weekends[k].stages;
     SHOW_DATES[k]=DATA.weekends[k].showDate;
-    DATES[k]=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'long',month:'long',day:'numeric',year:'numeric'}).format(new Date(SHOW_DATES[k]+'T12:00:00Z'));
+    DATES[k]=dateLabel(SHOW_DATES[k]);
   });
   document.getElementById('day-title').textContent=DATES[W];
-  var wkLabel=document.getElementById('wk-label');
-  if(wkLabel)wkLabel.textContent=FEST.weekends?'Weekend '+W:'';
-
-  function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
   var stages=STAGES[W];
+
+  // ── No set times yet: announced lineup (or a plain message) ──
+  // Set times are usually published the morning the livestream starts; the
+  // lineup is announced months earlier (data/artists/, see CLAUDE.md).
+  function spotifyUrl(a){return a.spotify?'https://open.spotify.com/artist/'+a.spotify:'https://open.spotify.com/search/'+encodeURIComponent(a.name);}
+  function nameLinks(list){
+    return list.map(function(a){return '<a href="'+esc(spotifyUrl(a))+'" target="_blank" rel="noopener">'+esc(a.name)+'</a>';}).join('<span class="lu-dot"> \u00b7 </span>');
+  }
+  function renderPlaceholder(){
+    var TIERS=[['headliner','lu-headliner'],['main','lu-main'],['tent','lu-tent'],['bill','lu-bill']];
+    document.body.classList.add('lineup-mode');
+    var sd=Cal.showDate(FEST_ID,Y,W,DAY);
+    document.getElementById('day-title').textContent=sd?dateLabel(sd):cap(DAY);
+    var A=(window.ARTISTS||{})[FEST_ID+'-'+Y],html;
+    var day=A&&A.artists?A.artists.filter(function(a){return a.day===DAY;}):[];
+    if(day.length){
+      html='<p class="lu-note">Set times aren\u2019t out yet \u2014 they\u2019re usually published the morning the livestream starts. Until then, here\u2019s the announced '+cap(DAY)+' lineup'+(NW>1?' (the same both weekends)':'')+'.</p>';
+      TIERS.forEach(function(t){
+        var list=day.filter(function(a){return a.tier===t[0];});
+        if(list.length)html+='<div class="lu-tier '+t[1]+'">'+nameLinks(list)+'</div>';
+      });
+      var tba=A.artists.filter(function(a){return a.day==='tba';});
+      if(tba.length)html+='<p class="lu-tba">Day not announced yet: '+nameLinks(tba)+'</p>';
+    }else{
+      html='<p class="lu-empty">Set times for '+FEST.name+' '+Y+' aren\u2019t out yet.</p>'+
+           '<p class="lu-note">They\u2019re usually published the morning the livestream starts.</p>';
+    }
+    var prev=Cal.years().filter(function(y){return y<Y&&Cal.weekendCount(FEST_ID,y);})[0];
+    if(prev)html+='<p class="lu-past"><a href="'+location.pathname.split('/').pop()+'?y='+prev+(FEST.weekends?'&w='+W:'')+'">'+FEST.name+' '+prev+' '+cap(DAY)+' schedule \u2192</a></p>';
+    document.getElementById('gw').innerHTML='<div class="lineup">'+html+'</div>';
+    document.getElementById('mob').innerHTML='';
+    // Only the header needs fitting here (no columns, no clock).
+    var fit=function(){fitHeader(window.matchMedia('(orientation: landscape) and (max-height: 500px)').matches);};
+    requestAnimationFrame(fit);
+    window.addEventListener('resize',fit);
+  }
 
   // ── Desktop render ────────────────────────────────────
   function renderStage(s){
@@ -272,4 +344,5 @@
   document.querySelectorAll('.col[data-href]').forEach(function(col){
     col.addEventListener('click',function(){window.open(col.dataset.href,'_blank','noopener');});
   });
+  }
 })();

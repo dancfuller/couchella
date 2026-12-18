@@ -344,3 +344,43 @@ body[data-schedule^="stagecoach-"] .row-grid { grid-template-columns: repeat(3, 
 
   #clk { font-size: 44px !important; }
 }
+
+/* ── Lineup placeholder (no set times yet; app.js renderPlaceholder) ── */
+/* Rendered into #gw at every size, so undo the mobile/landscape show/hide rules. */
+.lineup-mode .grid-wrap { display: block !important; overflow-y: auto; }
+.lineup-mode .mob-outer { display: none !important; }
+.lineup-mode .tz-group { display: none; }
+.lineup { max-width: 1100px; margin: 0 auto; padding: 28px 8px 40px; text-align: center; }
+.lu-note { font-size: 18px; color: #777; line-height: 1.5; max-width: 760px; margin: 0 auto 36px; }
+.lu-empty { font-size: 34px; color: #d4c9b8; margin: 60px 0 14px; }
+.lu-tier { line-height: 1.35; margin-bottom: 26px; }
+.lu-tier a, .lu-tba a { color: inherit; text-decoration: none; }
+.lu-tier a:hover, .lu-tba a:hover { text-decoration: underline; text-decoration-color: #555; text-underline-offset: 4px; }
+.lu-dot { color: #3a3a3a; }
+.lu-headliner { font-size: 64px; font-weight: 500; color: #f0ece4; }
+.lu-main { font-size: 34px; color: #e2dbcf; }
+.lu-tent { font-size: 25px; color: #bdb5a8; }
+.lu-bill { font-size: 19px; color: #8f897f; }
+.lu-tba { font-size: 16px; color: #666; margin-top: 34px; }
+.lu-past { margin-top: 40px; font-size: 16px; }
+.lu-past a { color: #888; text-decoration: none; border: 0.5px solid #444; padding: 6px 14px; border-radius: 6px; }
+.lu-past a:hover { color: #ccc; border-color: #666; }
+@media (max-width: 768px) {
+  .lineup { padding: 14px 2px 28px; }
+  .lu-note { font-size: 14px; margin-bottom: 22px; }
+  .lu-empty { font-size: 22px; margin-top: 30px; }
+  .lu-tier { margin-bottom: 18px; }
+  .lu-headliner { font-size: 38px; }
+  .lu-main { font-size: 22px; }
+  .lu-tent { font-size: 17px; }
+  .lu-bill { font-size: 14px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .lineup { padding: 8px 4px 20px; }
+  .lu-note { font-size: 12px; margin-bottom: 12px; }
+  .lu-tier { margin-bottom: 10px; }
+  .lu-headliner { font-size: 30px; }
+  .lu-main { font-size: 18px; }
+  .lu-tent { font-size: 15px; }
+  .lu-bill { font-size: 12px; }
+}

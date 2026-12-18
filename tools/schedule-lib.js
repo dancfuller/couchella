@@ -1,23 +1,43 @@
 // Schedule data helpers shared by tools/import.html (browser) and
 // tools/check-schedules.js (Node). No dependencies.
 //
-// Data model (one file per festival-day in data/, see CLAUDE.md):
-//   SCHEDULES[key] = { weekends: { "1": { showDate: "YYYY-MM-DD", stages: [
+// Data model (one file per festival-day per year, see CLAUDE.md):
+//   data/<year>/<festival>-<day>.js assigns SCHEDULES["<year>/<festival>-<day>"] =
+//   { weekends: { "1": { showDate: "YYYY-MM-DD", stages: [
 //     { stage: "Main Stage", href: "https://...", acts: [["8:30 PM", "Artist"], ...] } ] } } }
+// The key doubles as the path: data/<key>.js.
 // Times are Eastern (ET) wall-clock. Acts at 12:00–6:59 AM belong to the
 // previous evening's show (same roll-over rule as the day pages, app.js).
+// Needs calendar.js (Node: required; browser: load ../calendar.js first).
 (function (root) {
   'use strict';
 
-  var KEYS = ['coachella-friday', 'coachella-saturday', 'coachella-sunday',
-              'stagecoach-friday', 'stagecoach-saturday', 'stagecoach-sunday'];
+  var Cal = (typeof module !== 'undefined' && module.exports) ? require('../calendar.js') : root.CouchellaCal;
+  var KEY_RE = /^(\d{4})\/(coachella|stagecoach)-(friday|saturday|sunday)$/;
   // Desktop grid capacity: Coachella 4 + 3 + clock, Stagecoach 2 + clock.
   var MAX_STAGES = { coachella: 7, stagecoach: 2 };
   var ROLLOVER_HOUR = 7;   // h < 7 → after midnight (mirrors norm()/edtStringToUTC in app.js)
   var END_HOUR = 4;        // now-playing caps the last act at 4:00 AM ET (END in app.js)
 
-  function festivalOf(key) { return key.split('-')[0]; }
-  function dayOf(key) { return key.split('-')[1]; }
+  function parseKey(key) {
+    var m = KEY_RE.exec(String(key));
+    return m ? { year: +m[1], festival: m[2], day: m[3] } : null;
+  }
+  function festivalOf(key) { var p = parseKey(key); return p ? p.festival : ''; }
+  function dayOf(key) { var p = parseKey(key); return p ? p.day : ''; }
+  function yearOf(key) { var p = parseKey(key); return p ? p.year : 0; }
+  // All six keys for a year, Coachella then Stagecoach, Fri→Sun.
+  function keysFor(year) {
+    var out = [];
+    Cal.FESTIVALS.forEach(function (f) { Cal.DAYS.forEach(function (d) { out.push(year + '/' + f + '-' + d); }); });
+    return out;
+  }
+  // Weekends a schedule should have, from the calendar (fallback: Coachella 2, Stagecoach 1).
+  function weekendsFor(key) {
+    var n = Cal.weekendCount(festivalOf(key), yearOf(key)) || (festivalOf(key) === 'coachella' ? 2 : 1);
+    var out = []; for (var i = 1; i <= n; i++) out.push(String(i));
+    return out;
+  }
   function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
   // ── Times ────────────────────────────────────────────
@@ -60,6 +80,11 @@
       add('error', pre, 'showDate must be YYYY-MM-DD, got ' + JSON.stringify(wk.showDate));
     } else if (dateLabel(wk.showDate).split(',')[0].toLowerCase() !== dayOf(key)) {
       add('error', pre, 'showDate ' + wk.showDate + ' is a ' + dateLabel(wk.showDate).split(',')[0] + ', not ' + cap(dayOf(key)));
+    } else {
+      // The pages take dates (title, weekend/festival defaults) from calendar.js: keep them in step.
+      var calDate = Cal.showDate(festival, yearOf(key), +wkKey, dayOf(key));
+      if (!calDate) add('error', pre, 'calendar.js has no ' + cap(festival) + ' ' + yearOf(key) + ' weekend ' + wkKey + ' — add its dates there');
+      else if (calDate !== wk.showDate) add('error', pre, 'showDate ' + wk.showDate + ' does not match calendar.js (' + calDate + ')');
     }
     if (!Array.isArray(wk.stages) || !wk.stages.length) { add('error', pre, 'no stages'); return out; }
     if (MAX_STAGES[festival] && wk.stages.length > MAX_STAGES[festival]) {
@@ -102,13 +127,18 @@
   }
 
   function validateSchedule(key, sched) {
-    if (KEYS.indexOf(key) === -1) return [{ level: 'error', where: key, msg: 'unknown schedule key' }];
+    if (!parseKey(key)) return [{ level: 'error', where: key, msg: 'unknown schedule key (want "<year>/<festival>-<day>")' }];
     if (!sched || !sched.weekends) return [{ level: 'error', where: key, msg: 'missing or failed to load' }];
     var wks = Object.keys(sched.weekends);
-    var need = festivalOf(key) === 'coachella' ? ['1', '2'] : ['1'];
+    var need = weekendsFor(key);
     var out = [];
-    need.forEach(function (k) { if (wks.indexOf(k) === -1) out.push({ level: 'error', where: key, msg: 'weekend ' + k + ' missing' }); });
-    wks.forEach(function (k) { out = out.concat(validateWeekend(key, sched.weekends[k], k)); });
+    // A missing weekend is a warning, not an error: set times come out a weekend
+    // at a time, and the day page shows the lineup placeholder until they do.
+    need.forEach(function (k) { if (wks.indexOf(k) === -1) out.push({ level: 'warn', where: key, msg: 'weekend ' + k + ' missing (page shows the lineup placeholder)' }); });
+    wks.forEach(function (k) {
+      if (need.indexOf(k) === -1) out.push({ level: 'error', where: key, msg: 'weekend "' + k + '" — this festival has weekends ' + need.join(', ') });
+      else out = out.concat(validateWeekend(key, sched.weekends[k], k));
+    });
     return out;
   }
 
@@ -261,7 +291,7 @@
   function q(s) { return JSON.stringify(s); }
   function serialize(key, sched) {
     var wks = Object.keys(sched.weekends).sort();
-    var year = sched.weekends[wks[0]].showDate.slice(0, 4);
+    var year = yearOf(key);
     var L = [];
     L.push('// ' + cap(festivalOf(key)) + ' ' + year + ' — ' + cap(dayOf(key)) + ' livestream schedule.');
     L.push('// Edit with tools/import.html, then check with `node tools/check-schedules.js`.');
@@ -293,7 +323,8 @@
   }
 
   var api = {
-    KEYS: KEYS, MAX_STAGES: MAX_STAGES,
+    MAX_STAGES: MAX_STAGES, Cal: Cal,
+    parseKey: parseKey, keysFor: keysFor, weekendsFor: weekendsFor, yearOf: yearOf,
     parseTime: parseTime, showMinute: showMinute, shiftHours: shiftHours, dateLabel: dateLabel,
     validateWeekend: validateWeekend, validateSchedule: validateSchedule,
     parsePaste: parsePaste, toText: toText, mergeStages: mergeStages, diffStages: diffStages, serialize: serialize,
