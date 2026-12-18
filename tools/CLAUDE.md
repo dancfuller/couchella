@@ -10,9 +10,9 @@ with plain `node`. Nothing here is loaded by the public site.
   UMD-ish: `module.exports` under Node, `window.ScheduleLib` in the browser.
   - `parseTime` is lenient on input (`8:30pm`, `8 p.m.`); stored data must be the
     canonical `"8:30 PM"` form — `validateWeekend` rejects anything else, because
-    the day pages' own regex/roll-over logic expects it.
+    the day pages' own regex/roll-over logic (`../app.js`) expects it.
   - `showMinute` implements the day pages' roll-over (`ROLLOVER_HOUR` 7) and
-    `END_HOUR` 4 mirrors `END`. **These mirror the day pages** — change both.
+    `END_HOUR` 4 mirrors `END`. **These mirror `../app.js`**: change both.
   - `validateSchedule` → `[{level, where, msg}]`. *Errors* = things that break
     rendering or now-playing (bad time, out of order/duplicate start, bad href,
     wrong weekday for `showDate`, missing weekend). *Warnings* = human review

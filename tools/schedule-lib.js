@@ -5,7 +5,7 @@
 //   SCHEDULES[key] = { weekends: { "1": { showDate: "YYYY-MM-DD", stages: [
 //     { stage: "Main Stage", href: "https://...", acts: [["8:30 PM", "Artist"], ...] } ] } } }
 // Times are Eastern (ET) wall-clock. Acts at 12:00–6:59 AM belong to the
-// previous evening's show (same roll-over rule as the day pages).
+// previous evening's show (same roll-over rule as the day pages, app.js).
 (function (root) {
   'use strict';
 
@@ -13,8 +13,8 @@
               'stagecoach-friday', 'stagecoach-saturday', 'stagecoach-sunday'];
   // Desktop grid capacity: Coachella 4 + 3 + clock, Stagecoach 2 + clock.
   var MAX_STAGES = { coachella: 7, stagecoach: 2 };
-  var ROLLOVER_HOUR = 7;   // h < 7 → after midnight (mirrors norm()/edtStringToUTC in day pages)
-  var END_HOUR = 4;        // now-playing caps the last act at 4:00 AM ET (END in day pages)
+  var ROLLOVER_HOUR = 7;   // h < 7 → after midnight (mirrors norm()/edtStringToUTC in app.js)
+  var END_HOUR = 4;        // now-playing caps the last act at 4:00 AM ET (END in app.js)
 
   function festivalOf(key) { return key.split('-')[0]; }
   function dayOf(key) { return key.split('-')[1]; }

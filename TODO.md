@@ -45,16 +45,15 @@ UI varies by mode:
 
 ## This-repo refactors
 
-### 5. Dedupe the three day files
+### 5. Dedupe the day files — done 2026-12-18
 
-friday.html, saturday.html, sunday.html each carry the full CSS + JS; nearly
-every change triples into "updating Friday, Saturday, and Sunday." Candidate
-approaches: extract shared CSS/JS into static assets (e.g. `app.css`, `app.js`)
-loaded by each day file and keep only the day-specific STAGES data inline; or
-collapse to a single page that swaps data based on a query param / hash.
-
-The same duplication now exists across the Stagecoach day files
-(stagecoach-friday/saturday/sunday.html), making the case stronger.
+All six day pages now load a shared `app.css` + `app.js` and keep only their
+title, header and `data-schedule` key (see CLAUDE.md "Day pages"). URLs are
+unchanged. Possible follow-ups:
+- The `.top` header markup is still repeated in the six shells; `app.js` could
+  build it (logo, day colour) from `FESTIVALS` too.
+- Collapsing to a single page (`day.html?f=coachella&d=friday`) would make #6
+  easier, but would need redirects for the existing URLs.
 
 ### 5a. Rename to "Couchella" — done 2026-12-18
 

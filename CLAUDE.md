@@ -26,13 +26,17 @@ index.html                 Day picker / landing page. Toggles festival
                            (Coachella ↔ Stagecoach) and weekend (1 ↔ 2),
                            links to day pages with an explicit ?w=.
 
-friday.html                Coachella schedule pages — one per day. Each carries
-saturday.html              the FULL CSS + JS (see "triplicated" below) and loads
-sunday.html                its schedule from data/coachella-<day>.js.
+friday.html                Coachella day pages — thin shells (~1 KB): <title>,
+saturday.html              header (logo + day colour), <body data-schedule=
+sunday.html                "coachella-<day>">, then data/coachella-<day>.js
+                           and app.js. See "Day pages" below.
 
-stagecoach-friday.html     Stagecoach schedule pages — same structure, one
-stagecoach-saturday.html   weekend, loads data/stagecoach-<day>.js.
+stagecoach-friday.html     Stagecoach day pages — same shell, data-schedule=
+stagecoach-saturday.html   "stagecoach-<day>", no weekend label.
 stagecoach-sunday.html
+
+app.css                    All day-page styling (shared by the six pages).
+app.js                     All day-page logic (shared by the six pages).
 
 data/<festival>-<day>.js   Schedule data, one file per festival day (both
                            Coachella weekends in one file). Generated format —
@@ -61,18 +65,32 @@ TODO.md                    Forward-looking ideas (companion-app features +
                            refactors). Not a work queue for the current tool.
 ```
 
-## Critical convention: the day pages are triplicated
+## Day pages: shared app.css + app.js
 
-`friday/saturday/sunday.html` (and the three stagecoach files) each carry the
-**entire** CSS and JS — only `SCHEDULE_KEY`, the title/header colour, and the
-`<script src="data/...">` line differ (Stagecoach also: `W=1`, 3-column single-row
-grid, empty `ABBREV`, no weekend label). **Any change to layout, styling, clock, timezone, or now-playing
-logic must be applied to all three (or all six) files identically.** This is the
-single biggest gotcha here. See `TODO.md` item #5 for sharing the CSS/JS; until
-that lands, edit in lockstep.
+The six day pages share one stylesheet (`app.css`) and one script (`app.js`).
+Change layout, styling, clock, timezone or now-playing logic **there**, not in
+the pages. A page holds only what really differs:
 
-When you change shared markup/CSS/JS in one day file, make the same edit in the
-others in the same commit.
+- `<title>` and the `.top` header markup: logo, day colour on `#day-title`, and
+  (Coachella only) the `#wk-label` span. The header markup is still repeated in
+  all six pages, so a header *markup* change means editing six files. The
+  timezone options are *not* in the markup: `app.js` builds them from `TZ_OPTS`.
+- `<body data-schedule="<festival>-<day>">`: the only config. `app.js` reads
+  it as `SCHEDULE_KEY` and takes the festival from the prefix.
+- `<script src="data/<key>.js">` followed by `<script src="app.js">`, in that
+  order, at the end of `<body>` (`app.js` expects the DOM and data to be there).
+
+Per-festival differences live in `FESTIVALS` at the top of `app.js`: `weekends`
+(two weekends + "Weekend N" label, or always `W=1`), `rowSplit` (Coachella: 4
+stages in row 1, rest + clock in row 2; Stagecoach: one row of all stages +
+clock) and `abbrev` (mobile tab names). The one CSS difference, Stagecoach's
+3-column grid, is keyed off `body[data-schedule^="stagecoach-"]` in `app.css`.
+
+**Adding a day page or festival:** copy a shell, change title/header/
+`data-schedule`/data script; for a new festival also add a `FESTIVALS` entry
+(and a grid rule in `app.css` if its column count differs).
+
+Everything is plain `<link>`/`<script src>`, so `file://` still works.
 
 ## Schedule data
 
@@ -117,11 +135,11 @@ others in the same commit.
   then `node tools/verify-artists.js coachella-2027`. Don't copy LineupScout's
   written blurbs into the repo; the importer deliberately skips them.
 
-## How a day page works (the inline `<script>`)
+## How a day page works (`app.js`)
 
-All logic lives in one IIFE per day file. Key pieces:
+All logic lives in one IIFE in `app.js`. Key pieces:
 
-- **Data** — `SCHEDULE_KEY` picks `window.SCHEDULES[key]` (from the `data/` script
+- **Data** — `SCHEDULE_KEY` (from `data-schedule`) picks `window.SCHEDULES[key]` (from the `data/` script
   loaded just before) and builds `STAGES`/`SHOW_DATES`/`DATES` per weekend. All
   interpolated strings go through `esc()` (which escapes quotes, so hrefs are
   attribute-safe).
@@ -129,14 +147,14 @@ All logic lives in one IIFE per day file. Key pieces:
   it), else by today's date: W2 from `WEEKEND_CUTOVER` (2026-04-14). Day pages
   deliberately do **not** read `localStorage` for this — a remembered choice
   used to pin bookmarks to the wrong weekend. The header shows "Weekend N"
-  (`#wk-label`). Stagecoach pages hard-code `W=1`.
+  (`#wk-label`). Stagecoach (`FESTIVALS.stagecoach.weekends:false`) is always `W=1`.
 - **Day picker defaults** (`index.html`) — only explicit clicks are saved
   (`weekend`/`festival` + `weekendAt`/`festivalAt` timestamps) and they expire
   after `PICK_TTL` (12 h). Otherwise festival and weekend come from the date
   (`STAGECOACH_CUTOVER` 2026-04-20, `WEEKEND_CUTOVER` 2026-04-14).
-  `WEEKEND_CUTOVER` is **mirrored** in the three Coachella day pages — change
-  all four together.
-- **Timezones** — `SUPPORTED_TZ` list drives the dropdown. Authored ET times are
+  `WEEKEND_CUTOVER` is **mirrored** in `app.js`; change both together.
+- **Timezones**: the `TZ_OPTS` list (`[tz, label]`) builds the dropdown and
+  `SUPPORTED_TZ`. Authored ET times are
   turned into a UTC instant (`edtStringToUTC`, anchored at `SHOW_DATE` 04:00Z =
   midnight ET) then formatted into the viewer's chosen tz. Choice persists in
   `localStorage.tz`. After-midnight times (h < 7) roll into the next day.
@@ -148,7 +166,9 @@ All logic lives in one IIFE per day file. Key pieces:
   acts are in time order — the validator enforces it.
 - **Mirrored rules** — the 7 AM roll-over, 4 AM `END`, and the grid capacity
   (Coachella 7 stages, Stagecoach 2) also live in `tools/schedule-lib.js`
-  (`ROLLOVER_HOUR`, `END_HOUR`, `MAX_STAGES`). Change both sides together.
+  (`ROLLOVER_HOUR`, `END_HOUR`, `MAX_STAGES`). Change both sides together. The
+  grid capacity follows from `FESTIVALS[...].rowSplit` in `app.js` and the grid
+  columns in `app.css`.
 - **Responsive layouts** — three distinct modes:
   - Desktop grid (`.grid-wrap`) with per-column **autofit** that shrinks type via
     `fit-1`…`fit-7` classes (`FIT_MAX`) until each column's acts fit vertically.
@@ -180,4 +200,4 @@ All logic lives in one IIFE per day file. Key pieces:
   embedded `<image>` (hidden or off-canvas) — delete it before committing.
   `stagecouch-logo.svg` was 694 KB from two such leftovers; it's ~22 KB without.
 - Update this file in the same commit when you change how something works (e.g.
-  the triplication strategy, the timezone anchor, or now-playing windows).
+  the shared `app.css`/`app.js` split, the timezone anchor, or now-playing windows).
